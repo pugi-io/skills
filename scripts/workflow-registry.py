@@ -142,7 +142,7 @@ def main(argv=None):
         db.execute("BEGIN IMMEDIATE")
         if args.command == "put":
             row = db.execute("SELECT * FROM tasks WHERE id=?", (args.id,)).fetchone()
-            if row and row["owner"]:
+            if row and row["owner"] is not None:
                 authorize(row, args.owner, args.token)
                 # Changing a claimed worktree would bypass its exclusive lock.
                 if data.get("worktree") != json.loads(row["data"]).get("worktree"):
@@ -153,7 +153,7 @@ def main(argv=None):
             result = public(read_task(db, args.id))
         elif args.command == "claim":
             row = read_task(db, args.id)
-            if row["owner"]:
+            if row["owner"] is not None:
                 raise ValueError("task is already claimed; release requires its owner/token")
             worktree = json.loads(row["data"]).get("worktree")
             if not worktree:

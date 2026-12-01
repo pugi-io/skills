@@ -121,6 +121,16 @@ class RegistryTest(unittest.TestCase):
         claim = json.loads(self.run_cli("claim", "PUG-1", "--owner", "a").stdout)
         with sqlite3.connect(self.db) as db:
             db.execute("UPDATE tasks SET owner='' WHERE id='PUG-1'")
+        replacement = self.root / "replacement.json"
+        replacement.write_text(json.dumps({
+            "worktree": str(self.root / "elsewhere"),
+            "objective": "must not replace a legacy claim",
+        }))
+        self.assertEqual(self.run_cli("put", "PUG-1", "--file", str(replacement)).returncode, 1)
+        status = json.loads(self.run_cli("status", "PUG-1").stdout)
+        self.assertEqual(status["owner"], "")
+        self.assertEqual(status["worktree"], str((self.root / "work").resolve()))
+        self.assertEqual(self.run_cli("claim", "PUG-1", "--owner", "replacement").returncode, 1)
         self.assertEqual(self.run_cli("recover", "PUG-1", "--expected-owner", "",
                                      "--expected-claimed-at", claim["claimed_at"],
                                      "--confirm-abandoned", "--reason", "Repair malformed legacy claim").returncode, 0)
