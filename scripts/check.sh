@@ -64,7 +64,10 @@ def front_matter(path):
         current = k
     return fields, text[end + 5:]
 
-skills = sorted(d for d in os.listdir("skills") if os.path.isdir(os.path.join("skills", d)))
+skills = sorted(
+    d for d in os.listdir("skills")
+    if os.path.isfile(os.path.join("skills", d, "SKILL.md"))
+)
 for d in skills:
     p = f"skills/{d}/SKILL.md"
     try:
