@@ -60,7 +60,7 @@ The repository is also a plugin in the open Agent Plugins format (`plugin.json` 
 codex plugin marketplace add pugi-io/skills
 ```
 
-Restart Codex so it picks up new skills. Each skill has an `agents/openai.yaml` with its display name and default prompt. Workspace-maintenance skills are source files for the Pugi engineering workspace; install only the `pugi-*` skills for the product catalog.
+Restart Codex so it picks up new skills. Each public skill has an `agents/openai.yaml` with its display name and default prompt.
 
 ### Cursor
 
@@ -94,15 +94,6 @@ Each skill is a folder with a `SKILL.md` (YAML front matter plus Markdown) and o
 | [`pugi-publish`](skills/pugi-publish/SKILL.md) | Publishes a folder to a live `*.pugi.app` address with HTTPS, then connects your own domain. Uses `pugi publish` (CLI) or the Publish panel | No for a pugi.app address. Your own domain depends on the plan |
 
 Which one to use: `pugi-build` starts a run; `pugi-sdlc` takes a run through its gates to going live; `pugi-publish` and `pugi-deploy-repo` put code you already have online. Plans and limits: [pugi.io/pricing](https://pugi.io/pricing).
-
-### Workspace maintenance workflows
-
-These four skills are for maintaining the Pugi engineering workspace, not for Pugi product tasks. Install the `pugi-*` folders above when you want only the product skills.
-
-- [`workspace-sync`](skills/workspace-sync/SKILL.md) — repository, pull request and Jira recovery.
-- [`workspace-knowledge-sync`](skills/workspace-knowledge-sync/SKILL.md) — documentation and Graphify reconciliation.
-- [`task-implementation-cleanup`](skills/task-implementation-cleanup/SKILL.md) — scoped implementation and cleanup.
-- [`pr-simplify-review`](skills/pr-simplify-review/SKILL.md) — pull request review and behavior-preserving simplification.
 
 Таблицы в `SKILL.md` содержат дату проверки: большинство сценариев проверялись 24.10.2026 против CLI `1.0.0-alpha.246`. Это не подтверждение текущей версии CLI или состояния прода. Перед вызовом MCP сверяйте фактический `tools/list` и `GET /api/agent/v1/pricing`; наличие инструкции само по себе не означает доступность инструмента.
 
@@ -154,10 +145,6 @@ Pugi предоставляет удалённый MCP endpoint `https://api.pug
 │   ├── pugi-security-check/     scripts/precheck.py
 │   ├── pugi-fix-security/  pugi-deploy-repo/
 │   ├── pugi-publish/            scripts/check-domain.sh
-│   ├── workspace-sync/          internal workspace recovery
-│   ├── workspace-knowledge-sync/ internal docs and Graphify sync
-│   ├── task-implementation-cleanup/ scoped implementation cleanup
-│   └── pr-simplify-review/      pull request review workflow
 └── scripts/check.sh         Validates front matter and scans this repo for secrets
 ```
 
