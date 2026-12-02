@@ -2,6 +2,7 @@
 """Local cross-harness task registry. Standard library only; never uses network."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -91,6 +92,26 @@ def authorize(row, owner, token):
         raise ValueError("claim owner/token do not match; no state changed")
 
 
+def claimed_worktree_owner(db, worktree):
+    """Find exact or filesystem-equivalent worktree locks, including legacy rows."""
+    resource = "worktree:" + worktree
+    rows = db.execute("""SELECT resources.resource, resources.task_id, tasks.data
+                         FROM resources JOIN tasks ON tasks.id=resources.task_id""").fetchall()
+    for row in rows:
+        if row["resource"] == resource:
+            return row["task_id"]
+        held_worktree = json.loads(row["data"]).get("worktree")
+        if not held_worktree:
+            continue
+        try:
+            if os.path.samefile(worktree, held_worktree):
+                return row["task_id"]
+        except OSError:
+            # Missing paths cannot alias physically; exact resource keys still match.
+            continue
+    return None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", required=True, type=Path, help="Explicit workspace-local SQLite path")
@@ -159,9 +180,9 @@ def main(argv=None):
             if not worktree:
                 raise ValueError("task must declare a worktree before claim")
             resource = "worktree:" + worktree
-            held = db.execute("SELECT task_id FROM resources WHERE resource=?", (resource,)).fetchone()
-            if held:
-                raise ValueError(f"worktree is claimed by {held['task_id']}")
+            held_by = claimed_worktree_owner(db, worktree)
+            if held_by:
+                raise ValueError(f"worktree is claimed by {held_by}")
             token = secrets.token_urlsafe(24)
             db.execute("INSERT INTO resources(resource,task_id) VALUES(?,?)", (resource, args.id))
             db.execute("UPDATE tasks SET owner=?,token=?,claimed_at=?,updated_at=? WHERE id=?",

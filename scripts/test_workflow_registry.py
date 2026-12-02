@@ -51,6 +51,26 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(self.run_cli("release", "PUG-1", "--owner", "worker-a", "--token", claim["claim_token"]).returncode, 0)
         self.assertEqual(self.run_cli("claim", "PUG-2", "--owner", "worker-b").returncode, 0)
 
+    def test_worktree_exclusion_uses_filesystem_identity_and_reads_legacy_rows(self):
+        canonical = self.root / "work"
+        alias = self.root / "WORK"
+        canonical.mkdir()
+        alias.mkdir(exist_ok=True)
+        same_directory = canonical.samefile(alias)
+        self.put("PUG-1", worktree="work")
+        self.put("PUG-2", worktree="WORK")
+
+        self.run_cli("claim", "PUG-1", "--owner", "worker-a")
+        if same_directory:
+            # Rows written by the previous registry version retain path-string keys.
+            # Their task payload must still protect the physical directory.
+            with sqlite3.connect(self.db) as db:
+                db.execute("UPDATE resources SET resource=? WHERE task_id=?",
+                           ("worktree:" + str(canonical.resolve()), "PUG-1"))
+            self.assertEqual(self.run_cli("claim", "PUG-2", "--owner", "worker-b").returncode, 1)
+        else:
+            self.assertEqual(self.run_cli("claim", "PUG-2", "--owner", "worker-b").returncode, 0)
+
     def test_claimed_update_needs_token_and_preserves_worktree_lock(self):
         source = self.put("PUG-1", head_sha="abc", validation=[{"command": "offline", "result": "pass"}])
         claim = json.loads(self.run_cli("claim", "PUG-1", "--owner", "a").stdout)
