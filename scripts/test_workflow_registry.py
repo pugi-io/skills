@@ -25,9 +25,12 @@ class RegistryTest(unittest.TestCase):
             command.append("--dry-run")
         return subprocess.run(command + list(args), capture_output=True, text=True)
 
-    def put(self, key, worktree="work", **extra):
+    def put(self, key, worktree="work", create_worktree=True, **extra):
+        worktree_path = self.root / worktree
+        if create_worktree:
+            worktree_path.mkdir(parents=True, exist_ok=True)
         source = self.root / (key + ".json")
-        source.write_text(json.dumps(dict(worktree=str(self.root / worktree), objective="local task", **extra)))
+        source.write_text(json.dumps(dict(worktree=str(worktree_path), objective="local task", **extra)))
         result = self.run_cli("put", key, "--file", str(source))
         self.assertEqual(result.returncode, 0, result.stdout)
         return source
@@ -71,16 +74,38 @@ class RegistryTest(unittest.TestCase):
         else:
             self.assertEqual(self.run_cli("claim", "PUG-2", "--owner", "worker-b").returncode, 0)
 
-    def test_uncreated_worktree_aliases_are_excluded_on_case_insensitive_filesystems(self):
-        root_alias = self.root.with_name(self.root.name.swapcase())
-        case_insensitive = (root_alias != self.root and root_alias.exists() and
-                            root_alias.samefile(self.root))
-        self.put("PUG-1", worktree="not-created")
-        self.put("PUG-2", worktree="NOT-CREATED")
+    def test_claim_rejects_nonexistent_worktree_directories(self):
+        self.put("PUG-1", worktree="not-created", create_worktree=False)
+        self.put("PUG-2", worktree="NOT-CREATED", create_worktree=False)
+        self.assertEqual(self.run_cli("claim", "PUG-1", "--owner", "worker-a").returncode, 1)
+        self.assertEqual(self.run_cli("claim", "PUG-2", "--owner", "worker-b").returncode, 1)
 
+    def test_inaccessible_legacy_claim_fails_closed(self):
+        worktree = self.root / "work"
+        self.put("PUG-1", worktree="work")
+        self.put("PUG-2", worktree="other")
+        claim = json.loads(self.run_cli("claim", "PUG-1", "--owner", "worker-a").stdout)
+        worktree.rmdir()
+        result = self.run_cli("claim", "PUG-2", "--owner", "worker-b")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("cannot verify", result.stdout)
+        self.assertEqual(self.run_cli("release", "PUG-1", "--owner", "worker-a",
+                                      "--token", claim["claim_token"]).returncode, 0)
+        self.assertEqual(self.run_cli("claim", "PUG-2", "--owner", "worker-b").returncode, 0)
+
+    def test_unicode_normalization_alias_uses_filesystem_identity(self):
+        composed = "caf\u00e9"
+        decomposed = "cafe\u0301"
+        first = self.root / composed
+        second = self.root / decomposed
+        first.mkdir()
+        second.mkdir(exist_ok=True)
+        same_directory = first.samefile(second)
+        self.put("PUG-1", worktree=composed)
+        self.put("PUG-2", worktree=decomposed)
         self.assertEqual(self.run_cli("claim", "PUG-1", "--owner", "worker-a").returncode, 0)
         result = self.run_cli("claim", "PUG-2", "--owner", "worker-b")
-        self.assertEqual(result.returncode, 1 if case_insensitive else 0, result.stdout)
+        self.assertEqual(result.returncode, 1 if same_directory else 0, result.stdout)
 
     def test_claimed_update_needs_token_and_preserves_worktree_lock(self):
         source = self.put("PUG-1", head_sha="abc", validation=[{"command": "offline", "result": "pass"}])

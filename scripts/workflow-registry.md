@@ -12,6 +12,8 @@ python3 scripts/workflow-registry.py --db "$registry" handoff PUG-123
 python3 scripts/workflow-registry.py --db "$registry" release PUG-123 --owner worker-1 --token CLAIM_TOKEN
 ```
 
+Create the Git worktree before claiming it. `claim` requires an existing accessible directory so the registry can compare filesystem identity, including case and Unicode aliases. If a previously claimed worktree disappears or becomes inaccessible, competing claims fail closed until its owner releases the claim or an operator verifies abandonment and recovers it.
+
 A task JSON is an object. Supported fields are listed in `FIELDS` in the CLI. Example:
 
 ```json
@@ -45,7 +47,7 @@ python3 scripts/workflow-registry.py --db "$registry" recover PUG-123 \
 
 Recovery releases the claim; it does not transfer ownership. Claim again to obtain a fresh token. A mismatched owner/timestamp rejects recovery atomically, so a stale recovery request cannot clear a newer claim. Each recovery is recorded in the local `recoveries` table with the previous owner, claim timestamp, reason and recovery time. Legacy malformed claims with an empty owner can be repaired with `--expected-owner ''` after the same manual verification. Normal claim/update/release never accept an empty owner. Recovery does not prove that a worker is stopped: the operator must establish this before using the confirmation flag. No background or timeout-based recovery occurs.
 
-Claims use SQLite transactions and reject another owner of the same task or canonical worktree. Different worktrees can be claimed concurrently. Claimed tasks do not expire or get stolen automatically: after a crash, resume with the saved token or use the explicit recovery procedure after verifying the abandoned worker stopped. The registry coordinates cooperating agents; it does not lock Git or prevent direct filesystem writes. `owned_paths` are handoff metadata, not a cross-worktree file lock.
+Claims use SQLite transactions and reject another owner of the same task or physical worktree. Different worktrees can be claimed concurrently. Claimed tasks do not expire or get stolen automatically: after a crash, resume with the saved token or use the explicit recovery procedure after verifying the abandoned worker stopped. The registry coordinates cooperating agents; it does not lock Git or prevent direct filesystem writes. `owned_paths` are handoff metadata, not a cross-worktree file lock.
 
 The CLI does not verify Jira, review, CI or deployment evidence and never changes those systems. The orchestrator must refresh and verify evidence before an external action. Historical Markdown checkpoints are inputs for reconciliation, not current facts.
 

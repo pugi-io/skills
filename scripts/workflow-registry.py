@@ -92,35 +92,14 @@ def authorize(row, owner, token):
         raise ValueError("claim owner/token do not match; no state changed")
 
 
-def filesystem_is_case_insensitive(path):
-    """Probe an existing path component to preserve case-sensitive distinctions."""
-    current = Path(path)
-    for candidate in (current, *current.parents):
-        name = candidate.name
-        index = next((i for i, char in enumerate(name)
-                      if char.isascii() and char.isalpha()), None)
-        if index is None:
-            continue
-        char = name[index]
-        alternate_name = name[:index] + (char.swapcase()) + name[index + 1:]
-        alternate = candidate.with_name(alternate_name)
-        try:
-            if alternate.exists() and os.path.samefile(candidate, alternate):
-                return True
-        except OSError:
-            continue
-    return False
-
-
 def worktree_resource(worktree):
-    path = Path(worktree).expanduser().resolve()
-    ancestor = path
-    while not ancestor.exists() and ancestor != ancestor.parent:
-        ancestor = ancestor.parent
-    identity = str(path)
-    if filesystem_is_case_insensitive(ancestor):
-        identity = identity.casefold()
-    return "worktree:" + identity
+    try:
+        path = Path(worktree).expanduser().resolve(strict=True)
+        if not path.is_dir():
+            raise ValueError("worktree must be an existing accessible directory")
+    except OSError as error:
+        raise ValueError("worktree must be an existing accessible directory") from error
+    return "worktree:" + str(path)
 
 
 def claimed_worktree_owner(db, worktree):
@@ -134,14 +113,21 @@ def claimed_worktree_owner(db, worktree):
         held_worktree = json.loads(row["data"]).get("worktree")
         if not held_worktree:
             continue
-        if worktree_resource(held_worktree) == resource:
+        try:
+            held_resource = worktree_resource(held_worktree)
+        except (OSError, ValueError) as error:
+            raise ValueError(
+                f"cannot verify active worktree claim for {row['task_id']}; release or recover it first"
+            ) from error
+        if held_resource == resource:
             return row["task_id"]
         try:
             if os.path.samefile(worktree, held_worktree):
                 return row["task_id"]
-        except OSError:
-            # Missing paths cannot alias physically; exact resource keys still match.
-            continue
+        except OSError as error:
+            raise ValueError(
+                f"cannot verify active worktree claim for {row['task_id']}; release or recover it first"
+            ) from error
     return None
 
 
