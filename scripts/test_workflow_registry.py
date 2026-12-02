@@ -71,6 +71,17 @@ class RegistryTest(unittest.TestCase):
         else:
             self.assertEqual(self.run_cli("claim", "PUG-2", "--owner", "worker-b").returncode, 0)
 
+    def test_uncreated_worktree_aliases_are_excluded_on_case_insensitive_filesystems(self):
+        root_alias = self.root.with_name(self.root.name.swapcase())
+        case_insensitive = (root_alias != self.root and root_alias.exists() and
+                            root_alias.samefile(self.root))
+        self.put("PUG-1", worktree="not-created")
+        self.put("PUG-2", worktree="NOT-CREATED")
+
+        self.assertEqual(self.run_cli("claim", "PUG-1", "--owner", "worker-a").returncode, 0)
+        result = self.run_cli("claim", "PUG-2", "--owner", "worker-b")
+        self.assertEqual(result.returncode, 1 if case_insensitive else 0, result.stdout)
+
     def test_claimed_update_needs_token_and_preserves_worktree_lock(self):
         source = self.put("PUG-1", head_sha="abc", validation=[{"command": "offline", "result": "pass"}])
         claim = json.loads(self.run_cli("claim", "PUG-1", "--owner", "a").stdout)

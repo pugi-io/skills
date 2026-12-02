@@ -92,9 +92,40 @@ def authorize(row, owner, token):
         raise ValueError("claim owner/token do not match; no state changed")
 
 
+def filesystem_is_case_insensitive(path):
+    """Probe an existing path component to preserve case-sensitive distinctions."""
+    current = Path(path)
+    for candidate in (current, *current.parents):
+        name = candidate.name
+        index = next((i for i, char in enumerate(name)
+                      if char.isascii() and char.isalpha()), None)
+        if index is None:
+            continue
+        char = name[index]
+        alternate_name = name[:index] + (char.swapcase()) + name[index + 1:]
+        alternate = candidate.with_name(alternate_name)
+        try:
+            if alternate.exists() and os.path.samefile(candidate, alternate):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def worktree_resource(worktree):
+    path = Path(worktree).expanduser().resolve()
+    ancestor = path
+    while not ancestor.exists() and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    identity = str(path)
+    if filesystem_is_case_insensitive(ancestor):
+        identity = identity.casefold()
+    return "worktree:" + identity
+
+
 def claimed_worktree_owner(db, worktree):
     """Find exact or filesystem-equivalent worktree locks, including legacy rows."""
-    resource = "worktree:" + worktree
+    resource = worktree_resource(worktree)
     rows = db.execute("""SELECT resources.resource, resources.task_id, tasks.data
                          FROM resources JOIN tasks ON tasks.id=resources.task_id""").fetchall()
     for row in rows:
@@ -103,6 +134,8 @@ def claimed_worktree_owner(db, worktree):
         held_worktree = json.loads(row["data"]).get("worktree")
         if not held_worktree:
             continue
+        if worktree_resource(held_worktree) == resource:
+            return row["task_id"]
         try:
             if os.path.samefile(worktree, held_worktree):
                 return row["task_id"]
@@ -179,7 +212,7 @@ def main(argv=None):
             worktree = json.loads(row["data"]).get("worktree")
             if not worktree:
                 raise ValueError("task must declare a worktree before claim")
-            resource = "worktree:" + worktree
+            resource = worktree_resource(worktree)
             held_by = claimed_worktree_owner(db, worktree)
             if held_by:
                 raise ValueError(f"worktree is claimed by {held_by}")
